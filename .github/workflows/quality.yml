@@ -10,4 +10,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - run: python3 -m pip install fastapi httpx pydantic-settings
       - run: python3 -m unittest discover -s quality -v
+      - run: npm ci && npm run build
+        working-directory: client

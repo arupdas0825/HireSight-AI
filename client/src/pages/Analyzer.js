@@ -76,7 +76,7 @@ export const Analyzer = () => {
                             
                             <div class="actions mt-xl">
                                 <button class="btn btn-primary btn-lg w-full" id="analyze-btn">
-                                    <span class="btn-text">Run Intelligence Analysis</span>
+                                    <span class="btn-text">Check job term coverage</span>
                                     <div class="btn-loader hidden"></div>
                                 </button>
                             </div>
@@ -195,19 +195,44 @@ Analyzer.init = () => {
         showState('initial');
     });
 
-    // 5. Analysis Trigger
-    analyzeBtn.addEventListener('click', () => {
-        const resumeText = resumeTextArea.value;
-        const jdText = document.getElementById('jd-input').value;
-
-        if (!resumeText || !jdText) {
-            alert('Please provide both a resume and a job description.');
+    const result = document.createElement('section');
+    result.setAttribute('role', 'status');
+    result.style.whiteSpace = 'pre-wrap';
+    result.style.overflowWrap = 'anywhere';
+    analyzeBtn.after(result);
+    analyzeBtn.addEventListener('click', async (event) => {
+        event.preventDefault();
+        const resume_text = resumeTextArea.value.trim();
+        const job_description = document.getElementById('jd-input').value.trim();
+        if (!resume_text || !job_description || Math.max(resume_text.length, job_description.length) > 50000) {
+            result.textContent = 'Provide both fields, up to 50,000 characters each.';
             return;
         }
-
-        // Logic for analysis will go here in next step
-        console.log('Running analysis...');
         analyzeBtn.disabled = true;
-        analyzeBtn.querySelector('.btn-text').textContent = 'Analyzing...';
+        result.textContent = 'Checking coverage…';
+        try {
+            const res = await fetch('/api/ats/', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({resume_text, job_description}),
+                signal: AbortSignal.timeout(30000),
+                cache: 'no-store'
+            });
+            if (!res.ok) throw new Error();
+            const {data} = await res.json();
+            if (!Number.isFinite(data.score)) throw new Error();
+            result.textContent = [
+                'Job term coverage: ' + data.score + '%',
+                data.summary,
+                ...data.formatting_issues,
+                'Matched: ' + (data.keywords_detected.slice(0, 30).join(', ') || 'none'),
+                'Missing: ' + (data.missing_keywords.slice(0, 30).join(', ') || 'none'),
+                'Showing up to 30 terms per list.'
+            ].join('\n');
+        } catch {
+            result.textContent = 'Analysis unavailable. Please retry.';
+        } finally {
+            analyzeBtn.disabled = false;
+        }
     });
 };
